@@ -21,7 +21,7 @@ A macOS-style **Control Center** widget for **KDE Plasma 6**. Click one icon in 
 - `nmcli` (NetworkManager) for Wi-Fi
 - `bluetoothctl` (BlueZ) for Bluetooth
 - `wpctl` (PipeWire / WirePlumber) for volume
-- `busctl`, `gdbus`, `kreadconfig6`, `kwriteconfig6`, `plasma-apply-colorscheme`. These are part of a normal Plasma install.
+- `busctl`, `kreadconfig6`, `kwriteconfig6`, `plasma-apply-colorscheme`. These are part of a normal Plasma install.
 - `spectacle` (optional), for the screenshot button
 
 Tested on Fedora with Plasma 6.8.
