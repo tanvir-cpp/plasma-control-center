@@ -34,7 +34,7 @@ cd plasma-control-center
 ./install.sh
 ```
 
-Then right-click your panel, choose **Add or Manage Widgets…**, search **Control Center**, and drag it onto the panel.
+The widget is added to your panel automatically (at the end of the panel that holds the system tray). To install without touching your panel, run `./install.sh --no-panel` and add it yourself: right-click your panel, choose **Add or Manage Widgets…**, search **Control Center**, and drag it onto the panel.
 
 To upgrade after pulling changes, run `./install.sh` again and restart Plasma:
 
@@ -47,6 +47,8 @@ systemctl --user restart plasma-plasmashell
 ```bash
 ./uninstall.sh
 ```
+
+This also removes the widget from your panel.
 
 ## Usage tips
 
