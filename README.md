@@ -12,6 +12,8 @@ A macOS-style **Control Center** widget for **KDE Plasma 6**. Click one icon in 
 - **Focus** (Do Not Disturb), **Night Light**, **Dark Mode** and **Airplane Mode** toggles.
 - **Screenshot** (Spectacle region capture) and **Lock Screen** buttons.
 - **Display** brightness and **Sound** volume sliders. Click the speaker to mute.
+- **App shortcuts**: pin your favourite apps as tiles and launch them in one click.
+- Liquid Glass styling: glossy tiles with specular edges, soft shadows, glass slider knobs and springy animations.
 - Monochrome symbolic icons that follow your Plasma theme colors.
 - No extra dependencies beyond tools most Plasma distros already ship.
 
@@ -54,7 +56,8 @@ This also removes the widget from your panel.
 
 - On the **Wi-Fi** and **Bluetooth** pills, click the round icon to toggle. Click anywhere else on the pill to open the list.
 - For a secured Wi-Fi network you have never used, Plasma asks for the password. If no prompt appears, connect once through **Wi-Fi Settings…**.
-- Press **Esc** to go back from a list, or to close the popup.
+- Click **Edit** in the footer to manage app shortcuts. Tap **+** to pick apps from a searchable list, and tap a tile's red badge to remove it. Click **Done** when finished.
+- Press **Esc** to go back from a list, leave edit mode, or close the popup.
 
 ## How it works
 
@@ -67,7 +70,7 @@ The UI is plain QML (`package/contents/ui`). System actions go through a small s
 
 ## Known limitations
 
-- No blur behind the tiles, because Plasma does not let a widget popup request blur. The tiles use translucent glass instead.
+- No real blur behind the tiles, because Plasma does not let a widget popup request blur. The Liquid Glass look is built from tinted, mostly opaque tiles with specular edge highlights, soft shadows and glossy knobs instead.
 - Dark Mode always switches between Breeze Light and Breeze Dark, not your custom color schemes.
 
 ## License

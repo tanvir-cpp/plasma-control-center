@@ -30,6 +30,10 @@ PlasmoidItem {
     property int bright: 0
     property int brightMax: 1
     readonly property var player: mpris.currentPlayer
+    // app shortcuts: desktop-file ids saved in the widget config; appList/appInfo come from the helper
+    readonly property var shortcuts: Plasmoid.configuration.shortcuts
+    property var appList: []
+    property var appInfo: ({})
 
     readonly property string bc: "busctl --user call org.kde.Solid.PowerManagement /org/kde/Solid/PowerManagement/Actions/BrightnessControl org.kde.Solid.PowerManagement.Actions.BrightnessControl "
     // helper script shipped inside this package (run through bash so the exec bit does not matter)
@@ -142,7 +146,7 @@ PlasmoidItem {
     // refresh the open list while it is showing
     Timer {
         interval: 5000; repeat: true
-        running: popup.visible && panelItem.page !== ""
+        running: popup.visible && (panelItem.page === "wifi" || panelItem.page === "bt")
         onTriggered: panelItem.page === "bt" ? (root.syncBt(), root.loadBt()) : (root.syncWifi(), root.loadWifi(false))
     }
 
@@ -184,6 +188,19 @@ PlasmoidItem {
     function screenshot()     { popup.visible = false; sh.run("sleep 0.4; spectacle -r") }
     function lock()           { popup.visible = false; sh.run("loginctl lock-session") }
     function openSettings(p)  { popup.visible = false; sh.run("systemsettings" + (p === "wifi" ? " kcm_networkmanagement" : p === "bt" ? " kcm_bluetooth" : "")) }
+    function loadApps() {
+        sh.run(helper + "apps list", o => {
+            const info = {}
+            appList = o.split("\n").filter(l => l.indexOf("\t") > 0).map(l => {
+                const f = l.split("\t")
+                return info[f[0]] = { id: f[0], icon: f[1], name: f.slice(2).join("\t") }
+            }).sort((x, y) => x.name.localeCompare(y.name))
+            appInfo = info
+        })
+    }
+    function launchApp(id)  { popup.visible = false; sh.run(helper + "apps launch " + q(id)) }
+    function addShortcut(id)    { if (shortcuts.indexOf(id) < 0) Plasmoid.configuration.shortcuts = Array.from(shortcuts).concat([id]) }
+    function removeShortcut(id) { Plasmoid.configuration.shortcuts = Array.from(shortcuts).filter(s => s !== id) }
     function openSoundSettings() { popup.visible = false; sh.run("systemsettings kcm_pulseaudio") }
 
     // ---------- panel icon ----------
@@ -209,17 +226,17 @@ PlasmoidItem {
         type: PlasmaCore.Dialog.AppletPopup
         hideOnWindowDeactivate: true
         flags: Qt.WindowStaysOnTopHint
-        onVisibleChanged: if (visible) { root.refresh(); requestActivate() } else panelItem.page = ""
+        onVisibleChanged: if (visible) { root.refresh(); requestActivate(); panelItem.playOpen() } else { panelItem.page = ""; panelItem.editing = false }
         mainItem: ControlPanel {
             id: panelItem
             ctl: root
             focus: true
-            Keys.onEscapePressed: if (page !== "") page = ""; else popup.visible = false
+            Keys.onEscapePressed: if (page !== "") page = ""; else if (editing) editing = false; else popup.visible = false
         }
     }
 
     // used only when previewing the widget in a window (plasmawindowed)
     fullRepresentation: ControlPanel { ctl: root }
 
-    Component.onCompleted: refresh()
+    Component.onCompleted: { refresh(); loadApps() }
 }

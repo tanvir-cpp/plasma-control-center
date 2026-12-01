@@ -18,8 +18,23 @@ Item {
     function fa(al) { return Qt.rgba(fg.r, fg.g, fg.b, al) }
     function ba(al) { return Qt.rgba(bg.r, bg.g, bg.b, al) }
     function span(n) { return u * n + gap * (n - 1) }
-    property string page: ""              // "", "wifi" or "bt"
-    function openPage(p) { page = p; if (p === "wifi") ctl.loadWifi(true); else ctl.loadBt() }
+    property string page: ""              // "", "wifi", "bt" or "apps"
+    property bool editing: false          // edit mode: shortcut tiles can be removed / added
+    function openPage(p) {
+        page = p
+        if (p === "wifi") ctl.loadWifi(true)
+        else if (p === "bt") ctl.loadBt()
+        else if (p === "apps") ctl.loadApps()
+    }
+
+    // pop-in used when the popup opens
+    transformOrigin: Item.Top
+    function playOpen() { openAnim.restart() }
+    ParallelAnimation {
+        id: openAnim
+        NumberAnimation { target: cc; property: "opacity"; from: 0; to: 1; duration: 180 }
+        NumberAnimation { target: cc; property: "scale"; from: 0.94; to: 1; duration: 320; easing.type: Easing.OutBack; easing.overshoot: 1.4 }
+    }
 
     implicitWidth: span(4) + gap * 2
     implicitHeight: col.implicitHeight + gap * 2
@@ -31,16 +46,53 @@ Item {
         id: g
         property bool hovered: gh.hovered
         property bool lit: false                       // accent-filled (e.g. Focus on)
-        color: lit ? cc.accent : cc.ba(hovered ? 0.97 : 0.93)
+        property bool pressed: false                   // set by interactive tiles for press feedback
+        scale: pressed ? 0.96 : 1
+        Behavior on scale {
+            NumberAnimation { duration: g.pressed ? 90 : 260; easing.type: g.pressed ? Easing.OutCubic : Easing.OutBack; easing.overshoot: 2.2 }
+        }
+        color: lit ? cc.accent : cc.ba(hovered ? 0.95 : 0.90)
+        // soft layered drop shadow (tinted with the accent when lit)
+        Rectangle {
+            z: -1; x: -1; y: 1; width: parent.width + 2; height: parent.height + 3
+            radius: g.radius + 1
+            color: g.lit ? Qt.rgba(cc.accent.r, cc.accent.g, cc.accent.b, 0.20) : Qt.rgba(0, 0, 0, 0.10)
+        }
+        Rectangle {
+            z: -1; x: -2; y: 2; width: parent.width + 4; height: parent.height + 5
+            radius: g.radius + 2
+            color: g.lit ? Qt.rgba(cc.accent.r, cc.accent.g, cc.accent.b, 0.10) : Qt.rgba(0, 0, 0, 0.06)
+        }
         border.width: 1
-        border.color: cc.fa(0.16)
+        border.color: cc.fa(hovered ? 0.26 : 0.16)
         Behavior on color { ColorAnimation { duration: 140 } }
-        // soft top sheen
+        Behavior on border.color { ColorAnimation { duration: 140 } }
+        // glass body: bright top, clear middle, light bouncing back up from the bottom edge
         Rectangle {
             anchors.fill: parent; radius: parent.radius
             gradient: Gradient {
-                GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.10) }
-                GradientStop { position: 0.5; color: Qt.rgba(1, 1, 1, 0.0) }
+                GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.16) }
+                GradientStop { position: 0.45; color: Qt.rgba(1, 1, 1, 0.02) }
+                GradientStop { position: 1.0; color: Qt.rgba(1, 1, 1, 0.07) }
+            }
+        }
+        // specular glints along the top and bottom edges
+        Rectangle {
+            x: g.radius * 0.7; y: 1; width: Math.max(0, g.width - g.radius * 1.4); height: 1
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0) }
+                GradientStop { position: 0.5; color: Qt.rgba(1, 1, 1, g.hovered ? 0.75 : 0.55) }
+                GradientStop { position: 1.0; color: Qt.rgba(1, 1, 1, 0) }
+            }
+        }
+        Rectangle {
+            x: g.radius * 0.9; y: g.height - 2; width: Math.max(0, g.width - g.radius * 1.8); height: 1
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0) }
+                GradientStop { position: 0.5; color: Qt.rgba(1, 1, 1, 0.18) }
+                GradientStop { position: 1.0; color: Qt.rgba(1, 1, 1, 0) }
             }
         }
         HoverHandler { id: gh; cursorShape: Qt.PointingHandCursor }
@@ -61,6 +113,13 @@ Item {
         width: cc.u * 0.62; height: width; radius: width / 2
         color: on ? cc.accent : cc.fa(0.20)
         Behavior on color { ColorAnimation { duration: 140 } }
+        Rectangle {   // gloss
+            anchors.fill: parent; radius: parent.radius
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, d.on ? 0.30 : 0.14) }
+                GradientStop { position: 0.55; color: Qt.rgba(1, 1, 1, 0) }
+            }
+        }
         Glyph { anchors.centerIn: parent; size: cc.gu * 1.4; source: d.icon; color: d.on ? "#ffffff" : cc.fg }
     }
 
@@ -77,6 +136,7 @@ Item {
             anchors.fill: parent
             cursorShape: Qt.PointingHandCursor
             onClicked: p.expandable ? p.expand() : p.clicked()
+            onPressedChanged: p.pressed = pressed
         }
         Layout.preferredWidth: cc.span(2); Layout.preferredHeight: cc.u
         Layout.columnSpan: 2
@@ -87,7 +147,11 @@ Item {
             spacing: cc.gu * 0.45
             Disc {
                 icon: p.icon; on: p.on && !p.fillOnActive
-                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: p.clicked() }
+                MouseArea {
+                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                    onClicked: p.clicked()
+                    onPressedChanged: p.pressed = pressed
+                }
             }
             ColumnLayout {
                 spacing: 0; Layout.fillWidth: true
@@ -114,7 +178,7 @@ Item {
         Layout.preferredWidth: cc.u; Layout.preferredHeight: cc.u
         radius: width / 2
         Glyph { anchors.centerIn: parent; size: cc.gu * 1.3; source: r.icon; color: r.on ? "#ffffff" : cc.fg }
-        TapHandler { onTapped: r.clicked() }
+        TapHandler { onTapped: r.clicked(); onPressedChanged: r.pressed = pressed }
         QQC.ToolTip.visible: hovered && tip !== ""
         QQC.ToolTip.text: tip
         QQC.ToolTip.delay: 500
@@ -138,6 +202,25 @@ Item {
                 width: Math.max(track.height, track.width * s.frac); height: parent.height; radius: parent.radius
                 color: cc.fg
                 Behavior on width { enabled: !ma.pressed; NumberAnimation { duration: 120 } }
+            }
+        }
+        Rectangle {   // glass knob
+            id: knob
+            width: cc.gu * 1.15; height: width; radius: width / 2
+            anchors.verticalCenter: parent.verticalCenter
+            x: Math.max(0, Math.min(s.width - width, track.width * s.frac - width / 2))
+            Behavior on x { enabled: !ma.pressed; NumberAnimation { duration: 120 } }
+            color: "#ffffff"
+            border.width: 1; border.color: Qt.rgba(0, 0, 0, 0.14)
+            scale: ma.pressed ? 1.18 : 1
+            Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack; easing.overshoot: 2 } }
+            Rectangle { z: -1; x: -1; y: 1; width: parent.width + 2; height: parent.height + 3; radius: width / 2; color: Qt.rgba(0, 0, 0, 0.22) }
+            Rectangle {
+                anchors.fill: parent; radius: parent.radius
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.9) }
+                    GradientStop { position: 1.0; color: Qt.rgba(0.85, 0.85, 0.88, 0.5) }
+                }
             }
         }
         MouseArea {
@@ -190,6 +273,162 @@ Item {
         }
     }
 
+    // scrollbar-less list with smooth wheel scrolling:
+    // mouse-wheel steps are animated, touchpad deltas are followed directly
+    component SmoothList: ListView {
+        id: slv
+        Layout.fillWidth: true; Layout.fillHeight: true
+        clip: true
+        spacing: 2
+        boundsBehavior: Flickable.StopAtBounds
+        onVisibleChanged: if (visible) positionViewAtBeginning()
+        NumberAnimation {
+            id: scrollAnim
+            target: slv; property: "contentY"
+            duration: 220; easing.type: Easing.OutCubic
+        }
+        WheelHandler {
+            target: null
+            onWheel: (ev) => {
+                const minY = slv.originY
+                const maxY = Math.max(minY, slv.originY + slv.contentHeight - slv.height)
+                const pixel = ev.pixelDelta.y !== 0
+                const dy = pixel ? ev.pixelDelta.y : ev.angleDelta.y / 120 * cc.gu * 3
+                const base = scrollAnim.running ? scrollAnim.to : slv.contentY
+                const to = Math.max(minY, Math.min(maxY, base - dy))
+                scrollAnim.stop()
+                if (pixel) {
+                    slv.contentY = to
+                } else {
+                    scrollAnim.from = slv.contentY
+                    scrollAnim.to = to
+                    scrollAnim.start()
+                }
+                ev.accepted = true
+            }
+        }
+    }
+
+    // round back button used in the page headers
+    component BackButton: Rectangle {
+        signal clicked()
+        Layout.preferredWidth: cc.gu * 1.9; Layout.preferredHeight: Layout.preferredWidth
+        radius: width / 2; color: bh.hovered ? cc.fa(0.18) : cc.fa(0.10)
+        Glyph { anchors.centerIn: parent; size: cc.gu * 0.9; source: "go-previous-symbolic"; color: cc.fg }
+        HoverHandler { id: bh; cursorShape: Qt.PointingHandCursor }
+        TapHandler { onTapped: parent.clicked() }
+    }
+
+    // app shortcut tile: full-colour app icon; in edit mode a badge removes it
+    component AppTile: Glass {
+        id: at
+        property string appId
+        property bool editing
+        readonly property var info: cc.ctl.appInfo[appId]
+        Layout.preferredWidth: cc.u; Layout.preferredHeight: cc.u
+        radius: width / 2
+        Kirigami.Icon {
+            anchors.centerIn: parent
+            width: cc.gu * 2.1; height: width
+            source: at.info && at.info.icon ? at.info.icon : "application-x-executable"
+        }
+        TapHandler {
+            onTapped: at.editing ? cc.ctl.removeShortcut(at.appId) : cc.ctl.launchApp(at.appId)
+            onPressedChanged: at.pressed = pressed
+        }
+        NumberAnimation on opacity { from: 0; to: 1; duration: 220 }
+        QQC.ToolTip.visible: hovered && !editing
+        QQC.ToolTip.text: info ? info.name : appId
+        QQC.ToolTip.delay: 500
+        // remove badge
+        Rectangle {
+            visible: at.editing
+            width: cc.gu * 1.2; height: width; radius: width / 2
+            x: cc.gu * 0.1; y: cc.gu * 0.1
+            color: "#ff453a"
+            Rectangle { anchors.centerIn: parent; width: parent.width * 0.5; height: 2; radius: 1; color: "#ffffff" }
+        }
+    }
+
+    // "Add Shortcut" page: searchable list of installed apps; tap to add / remove
+    component AppPicker: Glass {
+        id: ap
+        signal back()
+        hovered: false
+        radius: cc.gu * 1.6
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: cc.gu * 0.8
+            spacing: cc.gu * 0.4
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: cc.gu * 0.4
+                BackButton { onClicked: ap.back() }
+                PlasmaComponents.Label {
+                    text: "App Shortcuts"; Layout.fillWidth: true
+                    font.weight: Font.Bold; font.pointSize: Kirigami.Theme.defaultFont.pointSize * 1.25
+                }
+            }
+            PlasmaComponents.TextField {
+                id: search
+                Layout.fillWidth: true
+                placeholderText: "Search apps…"
+                clearButtonShown: true
+                onVisibleChanged: if (visible) { text = ""; forceActiveFocus() }
+                Keys.onReturnPressed: if (apl.count > 0) cc.ctl.addShortcut(apl.model[0].id)
+            }
+            SmoothList {
+                id: apl
+                model: {
+                    const t = search.text.trim().toLowerCase()
+                    return t === "" ? cc.ctl.appList : cc.ctl.appList.filter(a => a.name.toLowerCase().indexOf(t) >= 0)
+                }
+                PlasmaComponents.Label {
+                    anchors.centerIn: parent
+                    visible: apl.count === 0
+                    opacity: 0.6
+                    text: cc.ctl.appList.length ? "No matching apps" : "Loading apps…"
+                }
+                delegate: Rectangle {
+                    id: arow
+                    required property var modelData
+                    readonly property bool added: cc.ctl.shortcuts.indexOf(modelData.id) >= 0
+                    width: ListView.view.width
+                    height: cc.gu * 2.3
+                    radius: cc.gu * 0.6
+                    color: arowHover.hovered ? cc.fa(0.10) : "transparent"
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: cc.gu * 0.35; anchors.rightMargin: cc.gu * 0.5
+                        spacing: cc.gu * 0.6
+                        Kirigami.Icon {
+                            Layout.preferredWidth: cc.gu * 1.6; Layout.preferredHeight: Layout.preferredWidth
+                            source: arow.modelData.icon || "application-x-executable"
+                        }
+                        PlasmaComponents.Label {
+                            Layout.fillWidth: true; elide: Text.ElideRight
+                            text: arow.modelData.name
+                        }
+                        Rectangle {
+                            Layout.preferredWidth: cc.gu * 1.3; Layout.preferredHeight: Layout.preferredWidth
+                            radius: width / 2
+                            color: arow.added ? cc.accent : cc.fa(0.14)
+                            Glyph {
+                                anchors.centerIn: parent; size: cc.gu * 0.75
+                                source: arow.added ? "checkmark-symbolic" : "list-add-symbolic"
+                                color: arow.added ? "#ffffff" : cc.fg
+                            }
+                        }
+                    }
+                    HoverHandler { id: arowHover; cursorShape: Qt.PointingHandCursor }
+                    TapHandler {
+                        onTapped: arow.added ? cc.ctl.removeShortcut(arow.modelData.id) : cc.ctl.addShortcut(arow.modelData.id)
+                    }
+                }
+            }
+        }
+    }
+
     // expanded Wi-Fi / Bluetooth view
     component Detail: Glass {
         id: dv
@@ -208,13 +447,7 @@ Item {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: cc.gu * 0.4
-                Rectangle {
-                    Layout.preferredWidth: cc.gu * 1.9; Layout.preferredHeight: Layout.preferredWidth
-                    radius: width / 2; color: backHover.hovered ? cc.fa(0.18) : cc.fa(0.10)
-                    Glyph { anchors.centerIn: parent; size: cc.gu * 0.9; source: "go-previous-symbolic"; color: cc.fg }
-                    HoverHandler { id: backHover; cursorShape: Qt.PointingHandCursor }
-                    TapHandler { onTapped: dv.back() }
-                }
+                BackButton { onClicked: dv.back() }
                 PlasmaComponents.Label {
                     text: dv.title; Layout.fillWidth: true
                     font.weight: Font.Bold; font.pointSize: Kirigami.Theme.defaultFont.pointSize * 1.25
@@ -233,49 +466,20 @@ Item {
                         y: (parent.height - height) / 2
                         x: dv.on ? parent.width - width - y : y
                         color: "#ffffff"
-                        Behavior on x { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                        border.width: 1; border.color: Qt.rgba(0, 0, 0, 0.10)
+                        Rectangle { z: -1; x: -1; y: 1; width: parent.width + 2; height: parent.height + 2; radius: width / 2; color: Qt.rgba(0, 0, 0, 0.20) }
+                        Behavior on x { NumberAnimation { duration: 260; easing.type: Easing.OutBack; easing.overshoot: 1.6 } }
                     }
                     HoverHandler { id: swHover; cursorShape: Qt.PointingHandCursor }
                     TapHandler { onTapped: dv.toggle() }
                 }
             }
             Rectangle { Layout.fillWidth: true; height: 1; color: cc.fa(0.12) }
-            ListView {
+            SmoothList {
                 id: lv
-                Layout.fillWidth: true; Layout.fillHeight: true
-                clip: true
-                spacing: 2
                 model: dv.on ? dv.model : []
                 // keep the top (connected item) in view unless the user scrolled down
                 onModelChanged: if (contentY - originY < cc.gu * 3) positionViewAtBeginning()
-                onVisibleChanged: if (visible) positionViewAtBeginning()
-                boundsBehavior: Flickable.StopAtBounds
-                // smooth wheel scrolling: animate mouse-wheel steps, follow touchpad deltas directly
-                NumberAnimation {
-                    id: scrollAnim
-                    target: lv; property: "contentY"
-                    duration: 220; easing.type: Easing.OutCubic
-                }
-                WheelHandler {
-                    target: null
-                    onWheel: (ev) => {
-                        const minY = lv.originY
-                        const maxY = Math.max(minY, lv.originY + lv.contentHeight - lv.height)
-                        const pixel = ev.pixelDelta.y !== 0
-                        const dy = pixel ? ev.pixelDelta.y : ev.angleDelta.y / 120 * cc.gu * 3
-                        const base = scrollAnim.running ? scrollAnim.to : lv.contentY
-                        const to = Math.max(minY, Math.min(maxY, base - dy))
-                        scrollAnim.stop()
-                        if (pixel) {
-                            lv.contentY = to
-                        } else {
-                            scrollAnim.from = lv.contentY
-                            scrollAnim.to = to
-                            scrollAnim.start()
-                        }
-                        ev.accepted = true
-                    }
-                }
                 PlasmaComponents.Label {
                     anchors.centerIn: parent
                     visible: lv.count === 0
@@ -348,8 +552,9 @@ Item {
         Detail {
             anchors.fill: parent
             visible: opacity > 0
-            opacity: cc.page !== "" ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 160 } }
+            opacity: cc.page === "wifi" || cc.page === "bt" ? 1 : 0
+            scale: 0.96 + 0.04 * opacity
+            Behavior on opacity { NumberAnimation { duration: 200 } }
             title: cc.page === "bt" ? "Bluetooth" : "Wi-Fi"
             on: cc.page === "bt" ? ctl.btOn : ctl.wifiOn
             model: cc.page === "bt" ? ctl.btList : ctl.wifiList
@@ -359,12 +564,22 @@ Item {
             onPick: item => cc.page === "bt" ? ctl.btPick(item) : ctl.wifiPick(item)
         }
 
+        AppPicker {
+            anchors.fill: parent
+            visible: opacity > 0
+            opacity: cc.page === "apps" ? 1 : 0
+            scale: 0.96 + 0.04 * opacity
+            Behavior on opacity { NumberAnimation { duration: 200 } }
+            onBack: cc.page = ""
+        }
+
         GridLayout {
             id: grid
             anchors.fill: parent
             visible: opacity > 0
             opacity: cc.page === "" ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 160 } }
+            scale: 0.98 + 0.02 * opacity
+            Behavior on opacity { NumberAnimation { duration: 200 } }
             columns: 4
             rowSpacing: cc.gap
             columnSpacing: cc.gap
@@ -476,21 +691,51 @@ Item {
                 onLowClicked: ctl.toggleMute()
                 onOutputClicked: ctl.openSoundSettings()
             }
+
+            // app shortcuts (4 per row); in edit mode a "+" tile opens the app picker
+            Repeater {
+                model: ctl.shortcuts
+                AppTile { required property string modelData; appId: modelData; editing: cc.editing }
+            }
+            Round {
+                visible: cc.editing
+                icon: "list-add-symbolic"; tip: "Add App Shortcut"
+                onClicked: cc.openPage("apps")
+            }
         }
         }
 
-        // "Edit Controls"-style footer
-        Glass {
+        // footer: settings shortcut + "Edit" (toggles shortcut edit mode)
+        RowLayout {
             Layout.alignment: Qt.AlignHCenter
-            Layout.preferredHeight: cc.gu * 1.7
-            Layout.preferredWidth: footer.implicitWidth + cc.gu * 1.6
-            radius: height / 2
-            PlasmaComponents.Label {
-                id: footer; anchors.centerIn: parent
-                text: cc.page === "wifi" ? "Wi-Fi Settings…" : cc.page === "bt" ? "Bluetooth Settings…" : "System Settings"
-                font.pointSize: Kirigami.Theme.smallFont.pointSize
+            spacing: cc.gu * 0.5
+            Glass {
+                visible: cc.page !== "apps"
+                Layout.preferredHeight: cc.gu * 1.7
+                Layout.preferredWidth: footer.implicitWidth + cc.gu * 1.6
+                radius: height / 2
+                PlasmaComponents.Label {
+                    id: footer; anchors.centerIn: parent
+                    text: cc.page === "wifi" ? "Wi-Fi Settings…" : cc.page === "bt" ? "Bluetooth Settings…" : "System Settings"
+                    font.pointSize: Kirigami.Theme.smallFont.pointSize
+                }
+                TapHandler { onTapped: ctl.openSettings(cc.page) }
             }
-            TapHandler { onTapped: ctl.openSettings(cc.page) }
+            Glass {
+                visible: cc.page === "" || cc.page === "apps"
+                lit: cc.editing
+                Layout.preferredHeight: cc.gu * 1.7
+                Layout.preferredWidth: editLabel.implicitWidth + cc.gu * 1.6
+                radius: height / 2
+                PlasmaComponents.Label {
+                    id: editLabel; anchors.centerIn: parent
+                    text: cc.editing ? "Done" : "Edit"
+                    color: cc.editing ? "#ffffff" : cc.fg
+                    font.pointSize: Kirigami.Theme.smallFont.pointSize
+                    font.weight: cc.editing ? Font.DemiBold : Font.Normal
+                }
+                TapHandler { onTapped: { cc.editing = !cc.editing; if (!cc.editing) cc.page = "" } }
+            }
         }
     }
 }
