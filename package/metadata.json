@@ -1,0 +1,15 @@
+{
+  "KPlugin": {
+    "Id": "com.github.tanvir-cpp.plasma-control-center",
+    "Name": "Control Center",
+    "Description": "macOS-style Control Center for KDE Plasma 6: Wi-Fi, Bluetooth, Focus, Night Light, Dark Mode, Now Playing, brightness and volume",
+    "Icon": "configure-symbolic",
+    "Authors": [{ "Name": "Tanvir Rahman" }],
+    "Category": "System Information",
+    "License": "MIT",
+    "Version": "1.0.0",
+    "Website": "https://github.com/tanvir-cpp/plasma-control-center"
+  },
+  "KPackageStructure": "Plasma/Applet",
+  "X-Plasma-API-Minimum-Version": "6.0"
+}
