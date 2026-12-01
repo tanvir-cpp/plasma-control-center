@@ -402,12 +402,12 @@ Item {
                 title: "Dark Mode"; sub: ctl.darkOn ? "On" : "Off"; on: ctl.darkOn
                 onClicked: ctl.toggleDark()
             }
-            Round { icon: "redshift-status-on-symbolic"; tip: "Night Light"; on: ctl.nightOn; onClicked: ctl.toggleNight() }
+            Round { icon: Qt.resolvedUrl("../icons/night-light.svg"); tip: "Night Light"; on: ctl.nightOn; onClicked: ctl.toggleNight() }
             Round { icon: "network-flightmode-on"; tip: "Airplane Mode"; on: ctl.airplaneOn; onClicked: ctl.toggleAirplane() }
 
             // row 3
-            Round { icon: "camera-photo-symbolic"; tip: "Screenshot"; onClicked: ctl.screenshot() }
-            Round { icon: "system-lock-screen-symbolic"; tip: "Lock Screen"; onClicked: ctl.lock() }
+            Round { icon: "tool_rect_selection-symbolic"; tip: "Screenshot"; onClicked: ctl.screenshot() }
+            Round { icon: "lock-symbolic"; tip: "Lock Screen"; onClicked: ctl.lock() }
             Pill {
                 icon: "weather-clear-night-symbolic"
                 title: "Focus"; sub: ctl.dndOn ? "Do Not Disturb" : "Off"; on: ctl.dndOn
