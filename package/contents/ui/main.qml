@@ -143,14 +143,14 @@ PlasmoidItem {
     Timer {
         interval: 5000; repeat: true
         running: popup.visible && panelItem.page !== ""
-        onTriggered: panelItem.page === "bt" ? root.loadBt() : root.loadWifi(false)
+        onTriggered: panelItem.page === "bt" ? (root.syncBt(), root.loadBt()) : (root.syncWifi(), root.loadWifi(false))
     }
 
     // ---------- actions ----------
     function refresh() {
-        sh.run("nmcli radio wifi", o => wifiOn = (o === "enabled"))
+        syncWifi()
         loadWifi(false)  // also sets ssid
-        sh.run("bluetoothctl show | grep -c 'Powered: yes'", o => btOn = (o === "1"))
+        syncBt()
         loadBt()
         sh.run("kreadconfig6 --file kdeglobals --group General --key ColorScheme", o => darkOn = o.toLowerCase().indexOf("dark") >= 0)
         sh.run(helper + "dnd status", o => dndOn = (o === "true"))
@@ -165,8 +165,11 @@ PlasmoidItem {
             sh.run(bc + "brightness", b => { const n = b.match(/i (\d+)/); if (n) bright = parseInt(n[1]) })
         })
     }
-    function toggleWifi()  { wifiOn = !wifiOn; sh.run("nmcli radio wifi " + (wifiOn ? "on" : "off"), () => { if (wifiOn) loadWifi(true) }) }
-    function toggleBt()    { btOn = !btOn; sh.run("bluetoothctl power " + (btOn ? "on" : "off"), () => loadBt()) }
+    // read the real radio state (a toggle can fail, e.g. rfkill, or change outside the widget)
+    function syncWifi() { sh.run("nmcli radio wifi", o => wifiOn = (o === "enabled")) }
+    function syncBt()   { sh.run("bluetoothctl show | grep -c 'Powered: yes'", o => btOn = (o === "1")) }
+    function toggleWifi()  { wifiOn = !wifiOn; sh.run("nmcli radio wifi " + (wifiOn ? "on" : "off"), () => { syncWifi(); loadWifi(wifiOn) }) }
+    function toggleBt()    { btOn = !btOn; sh.run("bluetoothctl power " + (btOn ? "on" : "off"), () => { syncBt(); loadBt() }) }
     function toggleDark()  { sh.run("plasma-apply-colorscheme " + (darkOn ? "BreezeLight" : "BreezeDark")); darkOn = !darkOn }
     function toggleDnd()   { sh.run(helper + "dnd " + (dndOn ? "off" : "on")); dndOn = !dndOn }
     function toggleNight() { sh.run(helper + "nightlight " + (nightOn ? "off" : "on")); nightOn = !nightOn }

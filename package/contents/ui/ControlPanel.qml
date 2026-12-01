@@ -31,7 +31,7 @@ Item {
         id: g
         property bool hovered: gh.hovered
         property bool lit: false                       // accent-filled (e.g. Focus on)
-        color: lit ? Qt.rgba(cc.accent.r, cc.accent.g, cc.accent.b, 0.85) : cc.ba(hovered ? 0.72 : 0.62)
+        color: lit ? cc.accent : cc.ba(hovered ? 0.97 : 0.93)
         border.width: 1
         border.color: cc.fa(0.16)
         Behavior on color { ColorAnimation { duration: 140 } }
@@ -53,15 +53,15 @@ Item {
         isMask: true
     }
 
-    // round icon used inside pills: white disc + accent glyph when on
+    // round icon used inside pills: accent-filled disc + white glyph when on
     component Disc: Rectangle {
         id: d
         property string icon
         property bool on
         width: cc.u * 0.62; height: width; radius: width / 2
-        color: on ? "#ffffff" : cc.fa(0.16)
+        color: on ? cc.accent : cc.fa(0.20)
         Behavior on color { ColorAnimation { duration: 140 } }
-        Glyph { anchors.centerIn: parent; size: cc.gu * 1.4; source: d.icon; color: d.on ? cc.accent : cc.fg }
+        Glyph { anchors.centerIn: parent; size: cc.gu * 1.4; source: d.icon; color: d.on ? "#ffffff" : cc.fg }
     }
 
     // two-column pill: disc + title/subtitle
@@ -219,7 +219,25 @@ Item {
                     text: dv.title; Layout.fillWidth: true
                     font.weight: Font.Bold; font.pointSize: Kirigami.Theme.defaultFont.pointSize * 1.25
                 }
-                PlasmaComponents.Switch { checked: dv.on; onToggled: dv.toggle() }
+                // macOS-style toggle: accent-filled track when on, grey when off.
+                // Purely bound to dv.on, so it always mirrors the real state.
+                Rectangle {
+                    id: sw
+                    Layout.preferredWidth: cc.gu * 2.4; Layout.preferredHeight: cc.gu * 1.4
+                    radius: height / 2
+                    color: dv.on ? cc.accent : cc.fa(swHover.hovered ? 0.28 : 0.22)
+                    Behavior on color { ColorAnimation { duration: 150 } }
+                    Rectangle {
+                        width: parent.height - cc.gu * 0.24; height: width
+                        radius: width / 2
+                        y: (parent.height - height) / 2
+                        x: dv.on ? parent.width - width - y : y
+                        color: "#ffffff"
+                        Behavior on x { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                    }
+                    HoverHandler { id: swHover; cursorShape: Qt.PointingHandCursor }
+                    TapHandler { onTapped: dv.toggle() }
+                }
             }
             Rectangle { Layout.fillWidth: true; height: 1; color: cc.fa(0.12) }
             ListView {
@@ -231,7 +249,33 @@ Item {
                 // keep the top (connected item) in view unless the user scrolled down
                 onModelChanged: if (contentY - originY < cc.gu * 3) positionViewAtBeginning()
                 onVisibleChanged: if (visible) positionViewAtBeginning()
-                QQC.ScrollBar.vertical: PlasmaComponents.ScrollBar { }
+                boundsBehavior: Flickable.StopAtBounds
+                // smooth wheel scrolling: animate mouse-wheel steps, follow touchpad deltas directly
+                NumberAnimation {
+                    id: scrollAnim
+                    target: lv; property: "contentY"
+                    duration: 220; easing.type: Easing.OutCubic
+                }
+                WheelHandler {
+                    target: null
+                    onWheel: (ev) => {
+                        const minY = lv.originY
+                        const maxY = Math.max(minY, lv.originY + lv.contentHeight - lv.height)
+                        const pixel = ev.pixelDelta.y !== 0
+                        const dy = pixel ? ev.pixelDelta.y : ev.angleDelta.y / 120 * cc.gu * 3
+                        const base = scrollAnim.running ? scrollAnim.to : lv.contentY
+                        const to = Math.max(minY, Math.min(maxY, base - dy))
+                        scrollAnim.stop()
+                        if (pixel) {
+                            lv.contentY = to
+                        } else {
+                            scrollAnim.from = lv.contentY
+                            scrollAnim.to = to
+                            scrollAnim.start()
+                        }
+                        ev.accepted = true
+                    }
+                }
                 PlasmaComponents.Label {
                     anchors.centerIn: parent
                     visible: lv.count === 0
@@ -241,7 +285,7 @@ Item {
                 delegate: Rectangle {
                     id: row
                     required property var modelData
-                    width: ListView.view.width - cc.gu * 0.7
+                    width: ListView.view.width
                     height: cc.gu * 2.5
                     radius: cc.gu * 0.6
                     color: rowHover.hovered ? cc.fa(0.10) : "transparent"
