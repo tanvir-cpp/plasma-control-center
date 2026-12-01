@@ -3,21 +3,21 @@
 # usage: cc-toggle.sh nightlight|dnd on|off|status
 #        cc-toggle.sh wifi list|rescan|connect <ssid>|disconnect <ssid>
 #        cc-toggle.sh bt list|connect <mac>|disconnect <mac>
-notify() { # file group key
-  gdbus emit --session --object-path "/$1" --signal org.kde.kconfig.notify.ConfigChanged \
-    "{'$2': [[$(printf '%s' "$3" | od -An -tx1 -v | sed 's/ \([0-9a-f]\{2\}\)/byte 0x\1,/g; s/,$//')]]}" >/dev/null
-}
 case "$1:$2" in
-  nightlight:on)  kwriteconfig6 --file kwinrc --group NightColor --key Active true;  notify kwinrc NightColor Active ;;
-  nightlight:off) kwriteconfig6 --file kwinrc --group NightColor --key Active false; notify kwinrc NightColor Active ;;
+  nightlight:on)  kwriteconfig6 --notify --file kwinrc --group NightColor --key Active true ;;
+  nightlight:off) kwriteconfig6 --notify --file kwinrc --group NightColor --key Active false ;;
   nightlight:status) busctl --user get-property org.kde.KWin /org/kde/KWin/NightLight org.kde.KWin.NightLight enabled | cut -d' ' -f2 ;;
-  dnd:on)  kwriteconfig6 --file plasmanotifyrc --group DoNotDisturb --key NotificationsInhibitedUntil 2099-01-01T00:00:00; notify plasmanotifyrc DoNotDisturb NotificationsInhibitedUntil ;;
-  dnd:off) kwriteconfig6 --file plasmanotifyrc --group DoNotDisturb --key NotificationsInhibitedUntil --delete; notify plasmanotifyrc DoNotDisturb NotificationsInhibitedUntil ;;
-  dnd:status) v=$(kreadconfig6 --file plasmanotifyrc --group DoNotDisturb --key NotificationsInhibitedUntil); [ -n "$v" ] && echo true || echo false ;;
+  dnd:on)  kwriteconfig6 --notify --file plasmanotifyrc --group DoNotDisturb --key NotificationsInhibitedUntil 2099-01-01T00:00:00 ;;
+  dnd:off) kwriteconfig6 --notify --file plasmanotifyrc --group DoNotDisturb --key NotificationsInhibitedUntil --delete ;;
+  dnd:status) v=$(kreadconfig6 --file plasmanotifyrc --group DoNotDisturb --key NotificationsInhibitedUntil)  # active only while the inhibit time is still in the future
+    t=$(date -d "$v" +%s 2>/dev/null); [ -n "$t" ] && [ "$t" -gt "$(date +%s)" ] && echo true || echo false ;;
   wifi:list) nmcli -t -f IN-USE,SIGNAL,SECURITY,SSID dev wifi list 2>/dev/null ;;
   wifi:rescan) nmcli dev wifi rescan 2>/dev/null; true ;;
   wifi:connect) if nmcli -t -f NAME con show | grep -qxF -- "$3"; then nmcli con up id "$3"; else nmcli dev wifi connect "$3"; fi ;;
-  wifi:disconnect) nmcli con down id "$3" ;;
+  wifi:disconnect) # take down the active wifi connection for this SSID, whatever its profile is named
+    for u in $(nmcli -g UUID,TYPE con show --active | sed -n 's/:802-11-wireless$//p'); do
+      [ "$(nmcli -e no -g 802-11-wireless.ssid con show uuid "$u")" = "$3" ] && nmcli con down uuid "$u"
+    done; true ;;
   bt:list)
     bluetoothctl devices Paired | while read -r _ mac name; do
       info=$(bluetoothctl info "$mac")

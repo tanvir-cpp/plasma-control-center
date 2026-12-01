@@ -13,7 +13,7 @@ else
 fi
 
 missing=()
-for c in nmcli bluetoothctl wpctl busctl gdbus kreadconfig6 kwriteconfig6 plasma-apply-colorscheme; do
+for c in nmcli bluetoothctl wpctl busctl kreadconfig6 kwriteconfig6 plasma-apply-colorscheme; do
   command -v "$c" >/dev/null || missing+=("$c")
 done
 if ((${#missing[@]})); then

@@ -46,15 +46,32 @@ PlasmoidItem {
         engine: "executable"
         connectedSources: []
         property var handlers: ({})
+        property int seq: 0
+        property var inflight: ({})
+        property var pending: ({})
         onNewData: (src, data) => {
             const cb = handlers[src]
             delete handlers[src]
             disconnectSource(src)
-            if (cb) cb((data["stdout"] || "").trim())
+            // strip only trailing whitespace: leading spaces can be significant (nmcli IN-USE column)
+            if (cb) cb((data["stdout"] || "").replace(/\s+$/, ""))
         }
+        // each call gets a unique source name, so repeating a command that is still running is not dropped
         function run(cmd, cb) {
-            if (cb) handlers[cmd] = cb
-            connectSource(cmd)
+            const src = cmd + " #" + (++seq)
+            if (cb) handlers[src] = cb
+            connectSource(src)
+        }
+        // one command per key in flight; while busy only the newest command is kept and run next
+        function runLatest(key, cmd) {
+            if (inflight[key]) { pending[key] = cmd; return }
+            inflight[key] = true
+            run(cmd, () => {
+                inflight[key] = false
+                const next = pending[key]
+                delete pending[key]
+                if (next) runLatest(key, next)
+            })
         }
     }
 
@@ -81,7 +98,10 @@ PlasmoidItem {
                     best[ssid] = { id: ssid, name: ssid, signal: sig, active: active || (cur ? cur.active : false),
                                    secure: sec !== "" && sec !== "--" }
             }
-            wifiList = Object.values(best)
+            const list = Object.values(best)
+            const cur = list.find(n => n.active)
+            root.ssid = cur ? cur.name : ""
+            wifiList = list
                 .sort((x, y) => (y.active - x.active) || (y.signal - x.signal))
                 .map(n => Object.assign(n, { icon: wifiIcon(n.signal),
                                              detail: n.active ? "Connected" : "",
@@ -89,10 +109,10 @@ PlasmoidItem {
         })
     }
     function wifiPick(n) {
+        if (busy !== "") return
         busy = n.id
         sh.run(helper + "wifi " + (n.active ? "disconnect " : "connect ") + q(n.id), () => {
             busy = ""; loadWifi(false)
-            sh.run("nmcli -t -f active,ssid dev wifi | grep '^yes' | cut -d: -f2", o => ssid = o)
         })
     }
     function btIcon(kind) {
@@ -114,7 +134,7 @@ PlasmoidItem {
         })
     }
     function btPick(d) {
-        if (!btOn) return
+        if (!btOn || busy !== "") return
         busy = d.id
         sh.run(helper + "bt " + (d.active ? "disconnect " : "connect ") + d.id, () => { busy = ""; loadBt() })
     }
@@ -129,7 +149,7 @@ PlasmoidItem {
     // ---------- actions ----------
     function refresh() {
         sh.run("nmcli radio wifi", o => wifiOn = (o === "enabled"))
-        sh.run("nmcli -t -f active,ssid dev wifi | grep '^yes' | cut -d: -f2", o => ssid = o)
+        loadWifi(false)  // also sets ssid
         sh.run("bluetoothctl show | grep -c 'Powered: yes'", o => btOn = (o === "1"))
         loadBt()
         sh.run("kreadconfig6 --file kdeglobals --group General --key ColorScheme", o => darkOn = o.toLowerCase().indexOf("dark") >= 0)
@@ -155,8 +175,8 @@ PlasmoidItem {
         sh.run(on ? "nmcli radio wifi off; bluetoothctl power off" : "nmcli radio wifi on; bluetoothctl power on")
         wifiOn = !on; btOn = !on
     }
-    function setBrightness(v) { bright = v; sh.run(bc + "setBrightness i " + Math.round(Math.max(v, brightMax * 0.02))) }
-    function setVolume(v)     { volume = v; if (muted) { muted = false; sh.run("wpctl set-mute @DEFAULT_AUDIO_SINK@ 0") } sh.run("wpctl set-volume @DEFAULT_AUDIO_SINK@ " + v.toFixed(2)) }
+    function setBrightness(v) { bright = v; sh.runLatest("brightness", bc + "setBrightness i " + Math.round(Math.max(v, brightMax * 0.02))) }
+    function setVolume(v)     { volume = v; if (muted) { muted = false; sh.run("wpctl set-mute @DEFAULT_AUDIO_SINK@ 0") } sh.runLatest("volume", "wpctl set-volume @DEFAULT_AUDIO_SINK@ " + v.toFixed(2)) }
     function toggleMute()     { sh.run("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"); muted = !muted }
     function screenshot()     { popup.visible = false; sh.run("sleep 0.4; spectacle -r") }
     function lock()           { popup.visible = false; sh.run("loginctl lock-session") }
